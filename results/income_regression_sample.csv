@@ -1,0 +1,7 @@
+"step","firms","settlements","note"
+"prepared_table",833,144,"data/krasnodar_2023_regression.csv"
+"excluded_zero_population",1,1,"Чушка"
+"common_sample",832,143,"та же выборка, что в регрессиях разности доходов и расходов"
+"trimmed_sample",814,141,"income_per_worker в [0.035; 51.149] млн руб. (1-й и 99-й процентили)"
+"noncenter_sample",389,140,"не в Краснодаре, Сочи и Новороссийске"
+"noncenter_trimmed",381,138,"вне центров, income_per_worker в [0.052; 51.593]"
