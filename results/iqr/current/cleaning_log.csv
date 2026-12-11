@@ -1,0 +1,5 @@
+"year","auto","outcome","lower","upper","n_before","n_after"
+2023,0,"profit_per_worker",-592147.321428571,1000388.39285714,560,473
+2023,1,"profit_per_worker",-645566,1094610,272,219
+2023,0,"rev_per_worker",-6832000,15062400,560,528
+2023,1,"rev_per_worker",-5732937.5,11754562.5,272,242

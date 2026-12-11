@@ -1,0 +1,184 @@
+/*-- scss:defaults --*/
+
+$hse-blue: #0f2d69;
+$hse-light-blue: #17488f;
+$hse-ink: #1d2737;
+$hse-muted: #49586e;
+$hse-paper: #f0f4fa;
+$font-family-sans-serif: "HSE Sans", Arial, sans-serif;
+$presentation-font-size-root: 34px;
+$presentation-line-height: 1.24;
+$presentation-heading-font: $font-family-sans-serif;
+$presentation-heading-color: $hse-blue;
+$presentation-heading-font-weight: 700;
+$presentation-h2-font-size: 1.68em;
+$presentation-h3-font-size: 1.03em;
+$body-color: $hse-ink;
+$link-color: $hse-light-blue;
+$code-color: $hse-blue;
+$code-block-bg: $hse-paper;
+$code-block-border-color: #d3deec;
+
+/*-- scss:rules --*/
+
+.reveal .slides section {
+  box-sizing: border-box;
+  padding: 18px 78px 12px 0;
+}
+
+.reveal.ready > .slide-number {
+  color: #fff;
+  background: $hse-blue;
+  font-family: $font-family-sans-serif;
+  font-size: 15px;
+  right: 12px;
+  padding: 5px 8px;
+}
+
+.reveal h2 {
+  line-height: 1.05;
+  margin: 0 0 0.62em;
+}
+
+.reveal .slides section.cover {
+  padding-top: 181px;
+}
+
+html:is(.reveal-print, .print-pdf) .reveal .slides section:not(.stack) {
+  // Reveal.js resets slide padding with !important in PDF mode.
+  padding: 18px 78px 12px 0 !important;
+}
+
+html:is(.reveal-print, .print-pdf) .reveal .slides section.cover {
+  padding-top: 181px !important;
+}
+
+.reveal .cover h2 {
+  font-size: 2.36em;
+  max-width: 910px;
+  margin-bottom: 0.36em;
+}
+
+.reveal .cover .course {
+  position: absolute;
+  top: 54px;
+  left: 122px;
+  color: $hse-blue;
+  font-size: 0.64em;
+  font-weight: 700;
+}
+
+.reveal .cover-subtitle {
+  font-size: 1.15em;
+  color: $hse-blue;
+}
+
+.reveal .authors {
+  margin-top: 1.7em;
+  font-size: 0.84em;
+  color: $hse-muted;
+}
+
+.reveal .lead {
+  color: $hse-blue;
+  font-size: 1.4em;
+  line-height: 1.13;
+  max-width: 1100px;
+  margin-bottom: 1em;
+}
+
+.reveal .columns {
+  gap: 1.1em;
+}
+
+.reveal .stat {
+  font-size: 0.77em;
+  color: $hse-muted;
+  line-height: 1.12;
+}
+
+.reveal .stat strong {
+  color: $hse-blue;
+  font-size: 2.15em;
+}
+
+.reveal .note {
+  font-size: 0.73em;
+  color: $hse-muted;
+  line-height: 1.24;
+}
+
+.reveal .finding {
+  background: $hse-paper;
+  border-left: 5px solid $hse-light-blue;
+  color: $hse-blue;
+  font-size: 0.88em;
+  margin: 0.85em 0 0.55em;
+  padding: 0.25em 0.8em;
+}
+
+.reveal .finding p {
+  margin: 0.3em 0;
+}
+
+.reveal table {
+  font-size: 0.79em;
+  line-height: 1.15;
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.reveal table td,
+.reveal table th {
+  padding: 0.46em 0.56em;
+  border-bottom: 1px solid #d3deec;
+}
+
+.reveal table th {
+  color: $hse-blue;
+  border-bottom: 2px solid $hse-blue;
+}
+
+.reveal table tbody tr:nth-child(even) {
+  background-color: $hse-paper;
+}
+
+.reveal .columns img {
+  margin: 0;
+}
+
+.reveal pre,
+.reveal pre code {
+  font-size: 0.73em;
+  line-height: 1.32;
+}
+
+.reveal pre code {
+  font-size: 1em;
+}
+
+.reveal pre.sourceCode {
+  box-sizing: border-box;
+  border-left: 5px solid $hse-light-blue;
+  border-radius: 0;
+  padding: 0.35em 0.6em;
+}
+
+.reveal pre.sourceCode > code.sourceCode {
+  padding-right: 0;
+  overflow: visible;
+}
+
+.reveal .closing {
+  color: #fff;
+}
+
+.reveal .closing h2,
+.reveal .closing strong {
+  color: #fff;
+}
+
+.reveal .closing li,
+.reveal .sources li {
+  margin-bottom: 0.66em;
+}

@@ -1,0 +1,276 @@
+---
+pagetitle: «Удалённость от Краснодара и доходы малого бизнеса»
+lang: ru
+engine: knitr
+format:
+  revealjs:
+    theme: [white, hse.scss]
+    css: hse-assets.css
+    width: 1440
+    height: 810
+    margin: 0.06
+    center: false
+    transition: none
+    slide-number: c/t
+    progress: false
+    embed-resources: true
+    html-math-method: mathml
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r setup, include=FALSE}
+load_result <- function(name) {
+  path <- file.path("../results/submission", paste0(name, ".csv"))
+  if (!file.exists(path)) {
+    stop("Сначала запустите Rscript scripts/run_analysis.R из корня проекта.", call. = FALSE)
+  }
+  read.csv(path, stringsAsFactors = FALSE)
+}
+
+sample_stats <- load_result("sample")
+models <- load_result("models")
+distance <- load_result("distance")
+sensitivity <- load_result("sensitivity")
+cross_section <- load_result("cross_section")
+forecast <- load_result("forecast")
+geography_changes <- load_result("geography_changes")
+knitr::read_chunk("../scripts/run_analysis.R")
+stopifnot(all(c("outcome-code", "panel-code", "r2-code") %in% names(knitr::knit_code$get())))
+
+number <- function(x, digits = 0L) {
+  ifelse(is.na(x), "—", formatC(x, digits = digits, format = "f",
+    decimal.mark = ",", big.mark = " "))
+}
+show_table <- function(x) {
+  knitr::kable(x, format = "html", align = c("l", rep("r", ncol(x) - 1L)))
+}
+interval <- function(low, high) paste0("[", number(low, 3L), "; ", number(high, 3L), "]")
+model_names <- c(pooled = "Объединённая МНК", year_fe = "Эффекты года",
+                 firm_fe = "Эффекты фирмы", two_way_fe = "Эффекты фирмы и года")
+sector_names <- c(retail = "Продуктовая розница", auto = "Автосервис")
+forecast_names <- c(geography = "География и характеристики фирмы",
+                    lag = "Прошлогодний доход и характеристики фирмы",
+                    lag_geography = "Прошлогодний доход, характеристики фирмы и география",
+                    persistence = "Прошлогодний доход без регрессии")
+
+panel <- subset(sample_stats, scope == "panel")
+main <- subset(sample_stats, scope == "main")
+base <- subset(models, spec == "pooled")
+year <- subset(models, spec == "year_fe")
+two_way <- subset(models, spec == "two_way_fe")
+two_way_iqr <- subset(sensitivity, spec == "two_way_fe")
+retail <- subset(distance, sample == "main" & sector == "retail")
+auto <- subset(distance, sample == "main" & sector == "auto")
+```
+
+## Удалённость от Краснодара и доходы малого бизнеса {.cover}
+
+::: {.course}
+НИУ ВШЭ · Эконометрика · 2026
+:::
+
+::: {.cover-subtitle}
+Микро- и малые предприятия Краснодарского края\
+Панель за `r panel$first_year`–`r panel$last_year` годы
+:::
+
+::: {.authors}
+Илья Муравьев · Дмитрий Эндерс · Иван Соломахин\
+Сергей Озеров · Степан Яковлев
+:::
+
+## Вопрос исследования
+
+::: {.lead}
+Как связано расстояние до Краснодара с годовым доходом на сотрудника в продуктовой рознице и автосервисе?
+:::
+
+::: {.columns}
+::: {.column width="48%"}
+### География
+
+Близость к крупному городу может давать доступ к более ёмкому рынку и поставщикам. Связь с расстоянием может различаться по отраслям.
+:::
+::: {.column width="48%"}
+### Панельные данные
+
+Сравниваем подгонку моделей с эффектами фирмы и года. Связь с расстоянием оцениваем по различиям между фирмами.
+:::
+:::
+
+## Данные и выборка
+
+::: {.columns}
+::: {.column width="32%"}
+::: {.stat}
+**`r number(panel$n)`**\
+наблюдений «фирма — год»
+:::
+::: {.stat}
+**`r number(panel$firms)`**\
+микро- и малых юрлиц
+:::
+
+Панель несбалансированная. Отрасли по ОКВЭД — продуктовая розница (47.11) и автосервис (45.20), включая подкоды.
+:::
+::: {.column width="64%"}
+```{r income-plot, out.width="100%", fig.alt="Медиана годового дохода на сотрудника по годам и межквартильный размах"}
+knitr::include_graphics("../figures/submission/income_by_year.png")
+```
+
+::: {.note}
+Линия показывает медиану, полоса — 25-й и 75-й процентили. Доходы в номинальных рублях. Источник — реестр МСП, ИНИД РЦНИ № 205.
+:::
+:::
+:::
+
+## Целевая переменная и спецификации
+
+$$
+y_{it} = \ln\!\left(\frac{\text{годовой доход}_{it}}{\text{число сотрудников}_{it}}\right)
+$$
+
+```{r displayed-outcome, ref.label='outcome-code', echo=TRUE, eval=FALSE}
+```
+
+::: {.columns}
+::: {.column width="48%"}
+### Регрессоры
+
+Логарифм числа сотрудников и индикатор малого предприятия. Во всех четырёх моделях используются одни и те же регрессоры.
+:::
+::: {.column width="48%"}
+### Фиксированные эффекты
+
+Эффекты года учитывают общие для фирм годовые сдвиги. Эффекты фирмы учитывают её постоянные во времени характеристики.
+:::
+:::
+
+## Сравнение панельных моделей по R²
+
+```{r fit-table}
+fit <- models[match(names(model_names), models$spec), ]
+show_table(data.frame(
+  Модель = unname(model_names[fit$spec]),
+  Наблюдения = number(fit$n),
+  Фирмы = number(fit$firms),
+  `Общий R²` = number(fit$r2, 4L),
+  `Within R²` = number(fit$within_r2, 4L), check.names = FALSE))
+```
+
+::: {.finding}
+Добавление эффектов фирмы к модели с эффектами года повышает общий R² на **`r number(100 * (two_way$r2 - year$r2), 1L)` п. п.** на одной и той же выборке.
+:::
+
+::: {.note}
+Сравнение на фирмах с двумя или более наблюдениями. Общий R² включает вклад фиксированных эффектов. Within R² показывает, какую долю вариации, оставшейся после учёта эффектов данной модели, объясняют регрессоры.
+:::
+
+## Расстояние до Краснодара
+
+::: {.columns}
+::: {.column width="63%"}
+```{r distance-plot, out.width="100%", fig.alt="Расчётное изменение дохода на сотрудника в процентах при удвоении величины «расстояние плюс один километр». Отдельные оценки для продуктовой розницы и автосервиса с 95%-ми доверительными интервалами."}
+knitr::include_graphics("../figures/submission/distance.png")
+```
+
+::: {.note}
+Точки показывают расчётное изменение геометрического среднего дохода при удвоении $1+d$. Отрезки показывают 95%-е доверительные интервалы.
+:::
+:::
+::: {.column width="33%"}
+### Спецификация
+
+В модели с эффектами года расстояние входит как $\ln(1 + d)$, где $d$ — километры по прямой. Наклон оценивается по отраслям.
+
+::: {.note}
+Учтены численность сотрудников, размер фирмы и население её населённого пункта. Ошибки кластеризованы по населённым пунктам.
+:::
+:::
+:::
+
+::: {.finding}
+Фиксированные эффекты фирмы поглощают постоянную часть расстояния. Оно меняется лишь у **`r number(geography_changes$firms_changing_distance)` из `r number(main$firms)` фирм**.
+:::
+
+## Устойчивость оценок
+
+Наклон по расстоянию и 95%-й доверительный интервал
+
+```{r sensitivity-table}
+sample_labels <- c(main = "Панель", iqr = "Панель после IQR", slice_2023 = "Срез 2023")
+retail_checks <- subset(distance, sector == "retail")
+auto_checks <- subset(distance, sector == "auto")
+retail_checks <- retail_checks[match(names(sample_labels), retail_checks$sample), ]
+auto_checks <- auto_checks[match(names(sample_labels), auto_checks$sample), ]
+estimate_text <- function(rows) {
+  paste(number(rows$estimate, 3L), interval(rows$conf_low, rows$conf_high))
+}
+show_table(data.frame(
+  Выборка = unname(sample_labels),
+  Наблюдения = number(retail_checks$n),
+  `Продуктовая розница` = estimate_text(retail_checks),
+  Автосервис = estimate_text(auto_checks), check.names = FALSE))
+```
+
+::: {.finding}
+После отсева IQR интервал оценки для автосервиса включает ноль. В срезе 2023 года ноль входит в интервалы обеих отраслей.
+:::
+
+::: {.note}
+Фильтр Тьюки применяется к доходу на сотрудника отдельно по году и отрасли. Общий R² модели с эффектами фирмы и года после IQR составляет `r number(two_way_iqr$r2, 4L)`. Для географической модели на срезе 2023 года общий R² равен `r number(cross_section$r2, 4L)`. Эти значения описывают подгонку на соответствующих выборках.
+:::
+
+## Прогноз на 2023 год
+
+```{r forecast-table}
+unfiltered_forecast <- subset(forecast, training != "iqr")
+filtered_forecast <- subset(forecast, training == "iqr")
+filtered_forecast <- filtered_forecast[match(unfiltered_forecast$spec, filtered_forecast$spec), ]
+persistence <- subset(forecast, spec == "persistence")
+show_table(data.frame(
+  Модель = unname(forecast_names[unfiltered_forecast$spec]),
+  `R² без фильтра` = number(unfiltered_forecast$r2, 3L),
+  `R² после IQR в обучении` = number(filtered_forecast$r2, 3L),
+  check.names = FALSE))
+```
+
+::: {.finding}
+Наивный прогноз по доходу прошлого года даёт **R² = `r number(persistence$r2, 3L)`** и опережает оценённые модели.
+:::
+
+::: {.note}
+Обучение на наблюдениях за 2019–2022 годы, прогноз для одних и тех же `r number(persistence$n_test)` фирм с данными за 2022 и 2023 годы в одной отрасли. Прогнозный R² рассчитывается относительно среднего дохода в логарифмах в тестовой выборке.
+:::
+
+## Что показал анализ {.closing data-background-color="#0F2D69"}
+
+1. Общий R² повышается с **`r number(base$r2, 4L)`** для объединённой МНК до **`r number(two_way$r2, 4L)`** с эффектами фирмы и года. Эти эффекты объясняют основную долю вариации. Within R² составляет **`r number(two_way$within_r2, 4L)`**.
+2. В географической модели наклон равен **`r number(retail$estimate, 3L)`** в продуктовой рознице и **`r number(auto$estimate, 3L)`** в автосервисе. 95%-е интервалы составляют `r interval(retail$conf_low, retail$conf_high)` и `r interval(auto$conf_low, auto$conf_high)` соответственно.
+3. Оценки расстояния отражают условные связи между фирмами двух отраслей. Различия в качестве локаций и отбор фирм ограничивают причинную интерпретацию.
+
+## Оценивание моделей в R
+
+```{r displayed-models, ref.label='panel-code', echo=TRUE, eval=FALSE}
+```
+
+```{r displayed-r2, ref.label='r2-code', echo=TRUE, eval=FALSE}
+```
+
+::: {.note}
+Столбцы с суффиксом `_within` очищены от эффектов фирмы. `fe_sse` — суммы квадратов остатков моделей только с фиксированными эффектами. Расчёт и выгрузка результатов — `scripts/run_analysis.R`.
+:::
+
+## Источники данных и литература {.sources}
+
+- Реестр МСП за 2016–2024 годы с финансовыми показателями и географическими координатами. [ИНИД РЦНИ, набор № 205](https://data.rcsi.science/data-catalog/datasets/205/), CC BY-SA 4.0.
+- Населённые пункты России, численность и координаты. [ИНИД РЦНИ, набор № 160](https://data.rcsi.science/data-catalog/datasets/160/), CC BY-NC-SA 4.0.
+- Gonchar K., Ratnikova T. Explaining the Productivity Advantages of Manufacturing Firms in Russian Urban Agglomerations. [HSE Working Paper WP BRP 22/EC/2012](https://wp.hse.ru/data/2012/12/24/1303400501/22EC2012%20preprint.pdf).
+- Коломак Е. А., Шерубнёва А. И. (2023). Оценка влияния агломерационных факторов на экономическую активность (микроэкономический анализ). *Экономика региона*, 19(3), 766–781. [DOI](https://doi.org/10.17059/ekon.reg.2023-3-12).
+
+::: {.note}
+Оформление по [брендбуку НИУ ВШЭ](https://www.hse.ru/info/brandbook/).
+:::
