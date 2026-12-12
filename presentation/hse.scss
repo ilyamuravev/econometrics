@@ -162,11 +162,26 @@ html:is(.reveal-print, .print-pdf) .reveal .slides section.cover {
   border-left: 5px solid $hse-light-blue;
   border-radius: 0;
   padding: 0.35em 0.6em;
+  margin-block: 0.3em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  max-width: 100%;
+  overflow-x: hidden;
 }
 
 .reveal pre.sourceCode > code.sourceCode {
   padding-right: 0;
-  overflow: visible;
+  display: block;
+  white-space: pre-wrap !important;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.reveal pre.sourceCode > code.sourceCode > span {
+  white-space: inherit !important;
+  overflow-wrap: anywhere;
+  word-break: normal;
 }
 
 .reveal .closing {
@@ -185,21 +200,21 @@ html:is(.reveal-print, .print-pdf) .reveal .slides section.cover {
 
 .reveal .slides section:has(.section-nav),
 html:is(.reveal-print, .print-pdf) .reveal .slides section:has(.section-nav) {
-  padding-top: 91px !important;
+  padding: 91px 78px 12px 0 !important;
 }
 
 .reveal .slide-header {
   position: absolute;
   top: 3px;
   left: 0;
-  right: 90px;
+  right: 78px;
   display: flex;
   justify-content: space-between;
-  gap: 20px;
-  color: $hse-muted;
+  gap: 24px;
+  color: #49515d;
   border-bottom: 1px solid #d3deec;
   padding-block: 4px 8px;
-  font-size: 0.49em;
+  font-size: 0.46em;
   line-height: 1.15;
 }
 
@@ -207,62 +222,61 @@ html:is(.reveal-print, .print-pdf) .reveal .slides section:has(.section-nav) {
   position: absolute;
   top: 41px;
   left: 0;
-  display: flex;
+  right: 78px;
+  display: grid;
+  grid-template-columns: .7fr .8fr .8fr 1.45fr .8fr .8fr .8fr .8fr .9fr .8fr .85fr;
   align-items: center;
-  gap: 4px;
-  padding: 3px;
-  border: 1px solid #dce5f0;
-  border-radius: 10px;
-  background: #f7f9fc;
-  font-size: 0.49em;
+  gap: 0;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid #dce5f0;
+  border-radius: 0;
+  background: transparent;
+  font-size: 0.54em;
   line-height: 1.2;
 }
 
 .reveal .section-nav a {
-  color: $hse-muted;
-  padding: 5px 11px;
-  border-radius: 6px;
+  color: #49515d;
+  text-align: center;
+  white-space: nowrap;
+  padding: 5px 4px 7px;
+  border-bottom: 2px solid transparent;
   text-decoration: none;
 }
 
 .reveal .section-nav a:hover,
 .reveal .section-nav a:focus-visible {
   color: $hse-blue;
-  background: #e8eef8;
+  text-decoration: underline;
 }
 
 .reveal .section-nav a[aria-current] {
-  color: #fff;
-  background: var(--section-accent, #{$hse-blue});
+  color: $hse-blue;
+  border-bottom-color: $hse-blue;
   font-weight: 700;
 }
 
-.reveal section:has(.section-nav :is([href="#/question"], [href="#/hypotheses"])[aria-current]) {
-  --section-accent: #384b73;
-}
-
-.reveal section:has(.section-nav :is([href="#/data"], [href="#/geography"], [href="#/cleaning"])[aria-current]) {
-  --section-accent: #16616d;
-}
-
-.reveal section:has(.section-nav :is([href="#/slice"], [href="#/panel"], [href="#/lag"])[aria-current]) {
-  --section-accent: #17488f;
-}
-
-.reveal section:has(.section-nav :is([href="#/results"], [href="#/conclusion"])[aria-current]) {
-  --section-accent: #4a4980;
+.reveal.ready > .slide-number,
+.reveal .slide-number-pdf {
+  color: #fff;
+  background: $hse-blue;
+  font-family: $font-family-sans-serif;
+  font-size: 15px;
+  right: 12px;
+  padding: 5px 8px;
 }
 
 .reveal .slides section.appendix {
-  --section-accent: #32425e;
-  background: #f0f4fa;
-  box-shadow: -23px 0 #f0f4fa;
-  border-left: 4px solid #8195b1;
-  padding-left: 21px !important;
+  background: linear-gradient(to right, #f0f4fa calc(100% - 78px), transparent calc(100% - 78px));
+  box-shadow: none;
+  border-left: 0;
+  padding-left: 0 !important;
 }
 
 .reveal .appendix :is(.slide-header, .section-nav, .slide-source) {
-  left: 21px;
+  left: 0;
+  right: 78px;
 }
 
 .reveal .appendix h2 {
@@ -273,7 +287,7 @@ html:is(.reveal-print, .print-pdf) .reveal .slides section:has(.section-nav) {
   position: absolute;
   bottom: 9px;
   left: 0;
-  right: 90px;
+  right: 78px;
   border-top: 1px solid #dce5f0;
   padding-top: 8px;
   color: $hse-muted;
@@ -314,6 +328,13 @@ html:is(.reveal-print, .print-pdf) .reveal .slide-source {
   margin-top: 0;
 }
 
+.reveal #slice table {
+  table-layout: fixed;
+}
+
+.reveal #slice table col:first-child { width: 25% !important; }
+.reveal #slice table col:nth-child(2) { width: 75% !important; }
+
 .reveal .graphic img {
   display: block;
   margin: 0 auto;
@@ -350,6 +371,26 @@ html:is(.reveal-print, .print-pdf) .reveal .slide-source {
 
 .reveal .correlations :is(th, td) {
   font-size: 0.92em;
+}
+
+.reveal #hypotheses table {
+  table-layout: fixed;
+}
+
+.reveal #hypotheses th:nth-child(1),
+.reveal #hypotheses td:nth-child(1) { width: 14%; }
+.reveal #hypotheses th:nth-child(2),
+.reveal #hypotheses td:nth-child(2) { width: 59%; }
+.reveal #hypotheses th:nth-child(3),
+.reveal #hypotheses td:nth-child(3) { width: 27%; }
+
+.reveal .comparison tbody tr:nth-child(11) {
+  background-color: #e8eef8;
+  font-weight: 600;
+}
+
+.reveal .nowrap {
+  white-space: nowrap;
 }
 
 .reveal .dense table {

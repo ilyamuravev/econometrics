@@ -106,11 +106,15 @@ distance_fit <- function(fit, label) {
   if (!"ln_dist_krasnodar" %in% terms) return(result)
 
 # ---- hypothesis-contrasts ----
-  contrast <- matrix(0, nrow = 3L, ncol = length(terms), dimnames = list(NULL, terms))
+  contrast <- matrix(
+    0, nrow = 3L, ncol = length(terms), dimnames = list(NULL, terms)
+  )
   contrast[1:2, "ln_dist_krasnodar"] <- 1
   contrast[2:3, "ln_dist_krasnodar:auto"] <- 1
   estimate <- drop(contrast %*% coefficients)
-  se <- sqrt(diag(contrast %*% covariance %*% t(contrast)))
+  se <- sqrt(diag(
+    contrast %*% covariance %*% t(contrast)
+  ))
 # ---- hypothesis-inference ----
   half_width <- critical * se
   tests <- data.frame(sample = label, sector = c("retail", "auto", "difference"),
@@ -248,11 +252,14 @@ lag_coefficients <- do.call(rbind, lapply(lag_results, `[[`, "coefficients"))
 lag_tests <- do.call(rbind, lapply(lag_results, `[[`, "tests"))
 lag_sample <- describe(lag_all)
 # ---- correlation-code ----
-cor_vars <- c("log_rpw", "lag_log_rpw", "ln_dist_krasnodar", "log_emp", "log_population")
-correlations <- do.call(rbind, lapply(split(lag_all, lag_all$industry), function(data) {
+cor_vars <- c("log_rpw", "lag_log_rpw", "ln_dist_krasnodar",
+              "log_emp", "log_population")
+correlations <- do.call(rbind, lapply(
+  split(lag_all, lag_all$industry), function(data) {
   data.frame(industry = data$industry[1L], variable = cor_vars,
              cor(data[cor_vars]), row.names = NULL)
-}))
+  }
+))
 # ---- forecast-sample ----
 stopifnot(all(lag_models$n[lag_models$spec != "L2_iqr"] == nrow(lag_all)),
           lag_models$r2[lag_models$spec == "L3"] >= lag_models$r2[lag_models$spec == "L2"],
@@ -273,12 +280,18 @@ cross_section <- data.frame(spec = "geography", n = nrow(slice), firms = length(
 road <- read.csv("data/road_distances.csv")
 stopifnot(!anyDuplicated(road$settlement_id))
 road_slice <- slice
-road_km <- road$road_krasnodar[match(slice$settlement_id, road$settlement_id)]
+road_km <- road$road_krasnodar[
+  match(slice$settlement_id, road$settlement_id)]
 stopifnot(all(is.finite(road_km)), all(road_km >= 0))
 road_slice$ln_dist_krasnodar <- log1p(road_km)
-road_fit <- distance_fit(lm(distance_formula, road_slice, na.action = na.fail), "slice_road")
-road_summary <- data.frame(n = nrow(slice), pearson = cor(slice$dist_krasnodar, road_km),
-                           direct_median = median(slice$dist_krasnodar), road_median = median(road_km))
+road_fit <- distance_fit(
+  lm(distance_formula, road_slice, na.action = na.fail), "slice_road"
+)
+road_summary <- data.frame(
+  n = nrow(slice), pearson = cor(slice$dist_krasnodar, road_km),
+  direct_median = median(slice$dist_krasnodar),
+  road_median = median(road_km)
+)
 # ---- model-index ----
 model_index <- data.frame(
   model = seq_len(13L),

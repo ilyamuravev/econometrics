@@ -57,7 +57,7 @@ plot_submission_geography <- function(slice, lag_data) {
 
   png("figures/submission/income_by_city_distance.png", width = 10.1, height = 4.35,
       units = "in", res = 175, type = "cairo", bg = "transparent")
-  par(mfrow = c(1, 3), mar = c(3.2, 1.3, 2.2, 1), oma = c(2.6, 3.2, 0, 0),
+  par(mfrow = c(1, 3), mar = c(3.8, 1.3, 2.2, 1), oma = c(2.6, 3.2, 0, 0),
       mgp = c(2.4, .65, 0))
   limits <- range(lag_data$log_rpw)
   breaks <- seq(0, 50 * ceiling(max(lag_data[distances]) / 50), by = 50)
@@ -69,7 +69,7 @@ plot_submission_geography <- function(slice, lag_data) {
     if (j == 1L) axis(2, las = 1)
     for (sector in 0:1) {
       keep <- lag_data$auto == sector
-      points(km[keep], lag_data$log_rpw[keep], pch = 16, cex = .48,
+      points(km[keep], lag_data$log_rpw[keep], pch = 16, cex = .56,
              col = adjustcolor(colors[sector + 1L], .13))
       bins <- cut(km[keep], breaks, include.lowest = TRUE)
       bin_median <- function(x) if (length(x) >= 5L) median(x) else NA_real_
@@ -78,7 +78,7 @@ plot_submission_geography <- function(slice, lag_data) {
       lines(x, y, type = "o", lwd = 2, pch = 19, cex = .85, col = colors[sector + 1L])
     }
     if (j == 1L) legend("topleft", c("Розница", "Автосервис"), col = colors, lwd = 2,
-                        bty = "n", cex = .9)
+                        bty = "n", cex = 1)
   }
   mtext("Расстояние по прямой в прошлом году, км", side = 1, outer = TRUE, line = .55)
   mtext("Лог. текущего дохода на сотрудника", side = 2, outer = TRUE, line = 1.25)
@@ -86,7 +86,7 @@ plot_submission_geography <- function(slice, lag_data) {
 
   png("figures/submission/income_by_center_zone.png", width = 10.1, height = 4.2,
       units = "in", res = 175, type = "cairo", bg = "transparent")
-  par(mfrow = c(1, 2), mar = c(3.5, 3.8, 2, .55), mgp = c(2.5, .65, 0))
+  par(mfrow = c(1, 2), mar = c(4.5, 3.8, 2, .55), mgp = c(2.5, .65, 0))
   zones <- factor(lag_data$nearest_center, levels = cities)
   groups <- split(lag_data$log_rpw, list(lag_data$auto, zones), drop = TRUE)
   limits <- range(vapply(groups, function(x) boxplot.stats(x)$stats, numeric(5L)))
@@ -94,9 +94,11 @@ plot_submission_geography <- function(slice, lag_data) {
     rows <- subset(lag_data, auto == sector)
     groups <- factor(rows$nearest_center, levels = cities)
     labels <- paste0(cities, "\nn = ", as.integer(table(groups)))
-    boxplot(rows$log_rpw ~ groups, names = labels, outline = FALSE, ylim = limits,
+    boxplot(rows$log_rpw ~ groups, names = labels, xlab = "", xaxt = "n",
+            outline = FALSE, ylim = limits,
             col = adjustcolor(colors[sector + 1L], .20), border = colors[sector + 1L],
             ylab = "Лог. текущего дохода на сотрудника", main = sectors[sector + 1L])
+    axis(1, at = seq_along(labels), labels = labels, tick = FALSE, line = .6, cex.axis = 1.08)
   }
   invisible(dev.off())
 }
