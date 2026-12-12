@@ -83,6 +83,7 @@ clean_year <- function(path, year) {
   latest_ties <- sum(first & duplicated(dated, fromLast = TRUE))
   d <- d[first, ]
   n["unique_firm_year"] <- nrow(d)
+# ---- filter-structure ----
   d <- subset(d, kind == 1L)
   n["legal_entity"] <- nrow(d)
   d <- subset(d, category %in% c(1L, 2L))
@@ -92,12 +93,14 @@ clean_year <- function(path, year) {
   missing_revenue <- sum(!is.finite(d$revenue))
   zero_revenue <- sum(d$revenue == 0, na.rm = TRUE)
   missing_employees <- sum(!is.finite(d$employees_count))
+# ---- filter-income ----
   d <- subset(d, is.finite(revenue) & revenue > 0)
   n["positive_revenue"] <- nrow(d)
   d <- subset(d, is.finite(employees_count) & employees_count > 0)
   n["positive_employees"] <- nrow(d)
   d <- subset(d, lat >= 43 & lat <= 47.5 & lon >= 36 & lon <= 42)
   n["valid_coordinates"] <- nrow(d)
+# ---- classify-firms ----
 
   d$industry <- factor(ifelse(grepl("^47\\.11", d$activity_code_main), "retail", "auto"),
                        levels = c("retail", "auto"))
@@ -127,6 +130,7 @@ clean_year <- function(path, year) {
   list(data = d, log = data.frame(year = year, step = names(n), n = unname(n)))
 }
 
+# ---- haversine-code ----
 haversine_km <- function(lat1, lon1, lat2, lon2) {
   to_rad <- pi / 180
   dlat <- (lat2 - lat1) * to_rad
@@ -135,6 +139,7 @@ haversine_km <- function(lat1, lon1, lat2, lon2) {
   2 * 6371 * asin(pmin(1, sqrt(a)))
 }
 
+# ---- add-geography ----
 add_geography <- function(d, settlements_file) {
   # Координаты центров из выборки 2023 года, фиксированные для всей панели.
   centers <- data.frame(

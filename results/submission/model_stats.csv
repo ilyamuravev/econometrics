@@ -1,0 +1,14 @@
+"spec","model","stage","forecast_spec","n","r2","within_r2","firm_fe"
+"slice_simple",1,"slice",NA,833,0.0107073370082067,NA,FALSE
+"slice_2023",2,"slice",NA,833,0.0697711523997793,NA,FALSE
+"pooled_geo",3,"panel",NA,5611,0.0517107235967034,NA,FALSE
+"main",4,"panel",NA,5611,0.0657759692736394,NA,FALSE
+"pooled",5,"panel_fe",NA,5611,0.029203420357786,NA,FALSE
+"year_fe",6,"panel_fe",NA,5611,0.0418708020320744,NA,FALSE
+"firm_fe",7,"panel_fe",NA,5611,0.684155789336576,0.00156637064733645,TRUE
+"two_way_fe",8,"panel_fe",NA,5611,0.689600620245516,0.00100896472859324,TRUE
+"L0",9,"lag","geography",4104,0.0576208396832259,NA,FALSE
+"L1",10,"lag","lag",4104,0.465817748087308,NA,FALSE
+"L2",11,"lag","lag_geography",4104,0.466104359897888,NA,FALSE
+"L3",12,"lag","lag_zones",4104,0.466158667202174,NA,FALSE
+"slice_road",13,"road",NA,833,0.0699288841742114,NA,FALSE

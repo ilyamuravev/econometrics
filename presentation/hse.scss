@@ -54,8 +54,8 @@ html:is(.reveal-print, .print-pdf) .reveal .slides section.cover {
 }
 
 .reveal .cover h2 {
-  font-size: 2.36em;
-  max-width: 910px;
+  font-size: 1.82em;
+  max-width: 1110px;
   margin-bottom: 0.36em;
 }
 
@@ -69,12 +69,12 @@ html:is(.reveal-print, .print-pdf) .reveal .slides section.cover {
 }
 
 .reveal .cover-subtitle {
-  font-size: 1.15em;
+  font-size: 0.88em;
   color: $hse-blue;
 }
 
 .reveal .authors {
-  margin-top: 1.7em;
+  margin-top: 1.2em;
   font-size: 0.84em;
   color: $hse-muted;
 }
@@ -181,4 +181,186 @@ html:is(.reveal-print, .print-pdf) .reveal .slides section.cover {
 .reveal .closing li,
 .reveal .sources li {
   margin-bottom: 0.66em;
+}
+
+.reveal .slides section:has(.section-nav),
+html:is(.reveal-print, .print-pdf) .reveal .slides section:has(.section-nav) {
+  padding-top: 91px !important;
+}
+
+.reveal .slide-header {
+  position: absolute;
+  top: 3px;
+  left: 0;
+  right: 90px;
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  color: $hse-muted;
+  border-bottom: 1px solid #d3deec;
+  padding-block: 4px 8px;
+  font-size: 0.49em;
+  line-height: 1.15;
+}
+
+.reveal .section-nav {
+  position: absolute;
+  top: 41px;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid #dce5f0;
+  border-radius: 10px;
+  background: #f7f9fc;
+  font-size: 0.49em;
+  line-height: 1.2;
+}
+
+.reveal .section-nav a {
+  color: $hse-muted;
+  padding: 5px 11px;
+  border-radius: 6px;
+  text-decoration: none;
+}
+
+.reveal .section-nav a:hover,
+.reveal .section-nav a:focus-visible {
+  color: $hse-blue;
+  background: #e8eef8;
+}
+
+.reveal .section-nav a[aria-current] {
+  color: #fff;
+  background: var(--section-accent, #{$hse-blue});
+  font-weight: 700;
+}
+
+.reveal section:has(.section-nav :is([href="#/question"], [href="#/hypotheses"])[aria-current]) {
+  --section-accent: #384b73;
+}
+
+.reveal section:has(.section-nav :is([href="#/data"], [href="#/geography"], [href="#/cleaning"])[aria-current]) {
+  --section-accent: #16616d;
+}
+
+.reveal section:has(.section-nav :is([href="#/slice"], [href="#/panel"], [href="#/lag"])[aria-current]) {
+  --section-accent: #17488f;
+}
+
+.reveal section:has(.section-nav :is([href="#/results"], [href="#/conclusion"])[aria-current]) {
+  --section-accent: #4a4980;
+}
+
+.reveal .slides section.appendix {
+  --section-accent: #32425e;
+  background: #f0f4fa;
+  box-shadow: -23px 0 #f0f4fa;
+  border-left: 4px solid #8195b1;
+  padding-left: 21px !important;
+}
+
+.reveal .appendix :is(.slide-header, .section-nav, .slide-source) {
+  left: 21px;
+}
+
+.reveal .appendix h2 {
+  font-size: 1.44em;
+}
+
+.reveal .slide-source {
+  position: absolute;
+  bottom: 9px;
+  left: 0;
+  right: 90px;
+  border-top: 1px solid #dce5f0;
+  padding-top: 8px;
+  color: $hse-muted;
+  font-size: 0.45em;
+  line-height: 1.25;
+}
+
+.reveal .slide-source a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.14em;
+}
+
+html:is(.reveal-print, .print-pdf) .reveal .slide-source {
+  bottom: 42px;
+}
+
+.reveal .model-table th,
+.reveal .model-table td {
+  padding-block: 0.29em;
+}
+
+.reveal .model-table table {
+  font-size: 0.7em;
+}
+
+.reveal #lag table {
+  font-size: 0.66em;
+  line-height: 1.06;
+}
+
+.reveal #lag th,
+.reveal #lag td {
+  padding-block: 0.18em;
+}
+
+.reveal .equation table {
+  margin-top: 0;
+}
+
+.reveal .graphic img {
+  display: block;
+  margin: 0 auto;
+  max-height: 412px;
+  object-fit: contain;
+}
+
+.reveal :is(figcaption, table caption) {
+  color: $hse-muted;
+  font-size: 23px;
+  font-weight: 700;
+  line-height: 1.16;
+  text-align: left;
+  margin: 0.35em 0;
+  padding: 0.1em 0;
+  caption-side: top;
+}
+
+.reveal .graphic figcaption {
+  text-align: center;
+}
+
+.reveal figure {
+  margin: 0;
+}
+
+.reveal .correlations :is(th, td), .reveal .comparison :is(th, td) {
+  padding-block: 0.12em;
+}
+
+.reveal .comparison h2 {
+  margin-bottom: 0.33em;
+}
+
+.reveal .correlations :is(th, td) {
+  font-size: 0.92em;
+}
+
+.reveal .dense table {
+  font-size: 0.72em;
+}
+
+.reveal .dense td,
+.reveal .dense th {
+  padding-block: 0.25em;
+}
+
+.reveal .sources {
+  font-size: 0.78em;
 }
