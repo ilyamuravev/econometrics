@@ -314,14 +314,26 @@ html:is(.reveal-print, .print-pdf) .reveal .slide-source {
   font-size: 0.7em;
 }
 
-.reveal #lag table {
-  font-size: 0.66em;
-  line-height: 1.06;
+.reveal .estimates table, .reveal .equation table {
+  font-size: 0.61em;
+  line-height: 1.08;
 }
 
-.reveal #lag th,
-.reveal #lag td {
-  padding-block: 0.18em;
+.reveal .estimates table :is(th, td) {
+  padding-block: 0.04em;
+  line-height: 1.05;
+}
+
+.reveal :is(.estimates, .equation) h2 {
+  margin-bottom: 0.32em;
+}
+
+.reveal .estimates .note p {
+  margin: 0.35em 0 0;
+}
+
+.reveal .equation table :is(th, td) {
+  padding-block: 0.19em;
 }
 
 .reveal .equation table {
@@ -361,16 +373,12 @@ html:is(.reveal-print, .print-pdf) .reveal .slide-source {
   margin: 0;
 }
 
-.reveal .correlations :is(th, td), .reveal .comparison :is(th, td) {
+.reveal .comparison :is(th, td) {
   padding-block: 0.12em;
 }
 
 .reveal .comparison h2 {
   margin-bottom: 0.33em;
-}
-
-.reveal .correlations :is(th, td) {
-  font-size: 0.92em;
 }
 
 .reveal #hypotheses table {

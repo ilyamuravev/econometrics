@@ -50,7 +50,8 @@ comparison <- function(specs, labels, include_n = FALSE) {
   stats <- model_stats[match(specs, model_stats$spec), ]
   out <- data.frame(Модель = labels, check.names = FALSE)
   if (include_n) out[["n"]] <- number(stats$n)
-  out[["R²"]] <- number(stats$r2, 4)
+  out[["Общий R²"]] <- number(stats$r2, 4)
+  out[["Within R²"]] <- number(stats$within_r2, 4)
   for (sector in names(industry_labels)) {
     rows <- all_tests[all_tests$sector == sector, ]
     out[[industry_labels[[sector]]]] <- p_text(rows$p_value[match(specs, rows$sample)])
@@ -60,6 +61,8 @@ comparison <- function(specs, labels, include_n = FALSE) {
 forecast <- load_result("forecast")
 forecast_main <- subset(forecast, training == "original")
 persistence <- subset(forecast, spec == "persistence")
+forecast_best <- forecast_main[which.min(forecast_main$rmse), ]
+forecast_best_spec <- model_stats$spec[match(forecast_best$spec, model_stats$forecast_spec)]
 index <- setNames(model_stats$model, model_stats$spec)
 stopifnot(identical(model_stats$model, seq_len(nrow(model_stats))))
 model_id <- function(spec) paste0("(", unname(index[spec]), ")")
@@ -83,6 +86,9 @@ code_link <- function(file) {
   paste0('<a href="../scripts/', file, '">', file, '</a>')
 }
 analysis_code <- code_link("run_analysis.R")
+selection_code <- code_link("compare_regressors.R")
+features_code <- code_link("regressor_features.R")
+coefficients_link <- '<a href="../results/submission/model_coefficients.csv">Все коэффициенты</a>'
 geography_code <- code_link("plot_submission_geography.R")
 prepare_code <- code_link("prepare_panel.R")
 road_code <- code_link("road_distances.R")
@@ -102,20 +108,28 @@ show_table <- function(x, caption) {
   knitr::kable(x, caption = caption, format = "html", row.names = FALSE,
                align = c("l", rep("r", ncol(x) - 1L)))
 }
-terms <- c(lag_log_rpw = "Лог. дохода на сотрудника в прошлом году",
+terms <- c(lag_log_rpw = "Лаг лог. дохода на сотрудника",
+           "I(lag_log_rpw^2)" = "Квадрат лага лог. дохода",
+           "lag_log_rpw:auto" = "Лаг лог. дохода × автосервис",
+           ln_cost_per_worker = "Лаг лог. расходов на сотрудника",
            ln_dist_krasnodar = "Лог. расстояния до Краснодара", auto = "Автосервис",
            "ln_dist_krasnodar:auto" = "Лог. расстояния × автосервис",
-           log_emp = "Лог. численности", small = "Малое предприятие",
-           log_population = "Лог. населения", "(Intercept)" = "Константа",
+           ln_dist_nearest = "Лог. расстояния до ближайшего центра",
+           log_emp = "Лог. численности", "I(log_emp^2)" = "Квадрат лог. численности",
+           "log_emp:auto" = "Лог. численности × автосервис", small = "Малое предприятие",
+           log_population = "Лог. населения", "I(log_population^2)" = "Квадрат лог. населения",
+           urban = "Город или посёлок городского типа", "(Intercept)" = "Константа",
            nearest_centerСочи = "Зона Сочи", nearest_centerНовороссийск = "Зона Новороссийска")
 show_models <- function(stage, caption) {
   stats <- model_stats[model_stats$stage == stage, ]
   coefs <- subset(model_coefficients, model %in% stats$model)
   shown <- terms[names(terms) %in% coefs$term]
   panel_fe <- stage == "panel_fe"
-  out <- data.frame(Переменная = c(unname(shown), "Эффекты года",
+  show_within <- any(!is.na(stats$within_r2))
+  show_okved <- any(startsWith(coefs$term, "okved_"))
+  out <- data.frame(Переменная = c(unname(shown), if (show_okved) "Индикаторы подкодов ОКВЭД", "Эффекты года",
     if (panel_fe) "Эффекты фирмы", "Наблюдения", "R²",
-    if (panel_fe) "Within R²"))
+    if (show_within) "Within R²"))
   for (j in seq_len(nrow(stats))) {
     rows <- subset(coefs, model == stats$model[j])
     values <- rows[match(names(shown), rows$term), ]
@@ -123,11 +137,13 @@ show_models <- function(stage, caption) {
                      ifelse(values$p_value < .05, "*", "")))
     cells <- ifelse(is.na(values$estimate), "—", paste0(number(values$estimate, 3), stars,
                     " (", number(values$se, 3), ")"))
+    okved_count <- sum(startsWith(rows$term, "okved_"))
     out[[paste0("(", stats$model[j], ")")]] <- c(
-      cells, if (any(startsWith(rows$term, "factor(year)"))) "Да" else "—",
+      cells, if (show_okved) if (okved_count > 0) paste0(okved_count, " из 6") else "—",
+      if (any(startsWith(rows$term, "factor(year)"))) "Да" else "—",
       if (panel_fe) ifelse(stats$firm_fe[j], "Да", "—"), number(stats$n[j]),
       number(stats$r2[j], 4),
-      if (panel_fe) number(stats$within_r2[j], 4)
+      if (show_within) number(stats$within_r2[j], 4)
     )
   }
   show_table(out, caption)
@@ -160,17 +176,10 @@ knitr::read_chunk("../scripts/prepare_panel.R")
 
 Различается ли связь расстояния от места регистрации до Краснодара с годовым доходом на одного работника у микро- и малых предприятий продуктовой розницы и автосервисов?
 
-**Выборка:** Краснодарский край, 2023 год.
-
-| Характеристика | Продуктовая розница | Автосервисы |
-|:---|:---|:---|
-| Основная деятельность | Продажа товаров | Техническое обслуживание и ремонт |
-| Требования к квалификации | Навыки торговли и обслуживания покупателей | Техническая квалификация по обслуживанию автомобилей |
-
-: Таблица 1. Сравнение видов деятельности
+Проверяем это на срезе за 2023 год и на панели фирм Краснодарского края за 2018–2023 годы.
 
 ::: {.note}
-Близость к Краснодару может расширять спрос за счёт большего числа покупателей, но усиливать конкуренцию. Сравним, связана ли удалённость от центра с доходом в рознице и автосервисе.
+Ближе к Краснодару у фирм может быть больше клиентов и больше конкурентов.
 :::
 
 `r footer('<a href="../docs/Тема%20проекта%20для%20преподавателя.docx">Формулировка проекта</a>', '<a href="https://wp.hse.ru/data/2012/12/24/1303400501/22EC2012%20preprint.pdf">Гончар и Ратникова, 2012</a>', '<a href="https://doi.org/10.17059/ekon.reg.2023-3-12">Коломак и Шерубнёва, 2023</a>', own = FALSE)`
@@ -185,10 +194,10 @@ knitr::read_chunk("../scripts/prepare_panel.R")
 | **H2** | В автосервисе эта связь отлична от нуля. | $\beta_m+\delta_m=0$ |
 | **H3** | Связь различается между отраслями. | $\delta_m=0$ |
 
-: Таблица 2. Гипотезы и ограничения на коэффициенты
+: Таблица 1. Гипотезы и ограничения на коэффициенты
 
 ::: {.note}
-Используем двусторонние $t$-тесты на уровне 5%. Сначала проверяем гипотезы на срезе и панели. Основные выводы формулируем по модели `r model_id("L2")` с прошлогодними признаками и лагом дохода.
+Для всех трёх гипотез используем двусторонний $t$-тест на уровне 5%. Основная модель `r model_id("L2")` учитывает доход, расходы и другие характеристики за предыдущий год.
 :::
 
 `r footer(analysis_code)`
@@ -204,9 +213,9 @@ knitr::read_chunk("../scripts/prepare_panel.R")
 | Зависимая переменная | Сначала годовой доход делим на среднесписочную численность, затем берём натуральный логарифм результата |
 | Удалённость | $\ln(1+d)$, где $d$ — расстояние от населённого пункта регистрации до Краснодара, км |
 | Отрасль | Розница с ОКВЭД 47.11 или автосервис с ОКВЭД 45.20, включая подкоды |
-| Характеристики фирмы и места | Численность, категория МСП и население по справочнику ИНИД |
+| Характеристики фирмы и места | Численность, категория МСП, подотрасль, прошлогодние расходы, тип и население пункта по справочнику ИНИД |
 
-: Таблица 3. Переменные исследования
+: Таблица 2. Переменные исследования
 
 ::: {.note}
 Реестр охватывает 2016–2024 годы. Используем срез 2023 года и панель за 2018–2023 годы с доступными доходами и численностью.
@@ -228,20 +237,39 @@ knitr::include_graphics("../figures/submission/distributions.png")
 
 `r footer(geography_code, analysis_code)`
 
-## Корреляции на выборке с лагами {.model-table .correlations}
+## Корреляции на выборке с лагами {.graphic}
 
 `r nav("geography")`
 
-```{r correlation-tables, results="asis"}
-cor_labels <- c("Текущий доход", "Доход t − 1", "Расстояние", "Численность", "Население")
-for (j in seq_along(c("retail", "auto"))) {
-  rows <- correlations[correlations$industry == c("retail", "auto")[j], ]
-  values <- rows[rows$variable]
-  values[] <- lapply(values, number, digits = 2L)
-  names(values) <- cor_labels
-  print(show_table(data.frame(Переменная = cor_labels, values, check.names = FALSE),
-                   paste0("Таблица ", j + 3L, ". Корреляции Пирсона · ", c("розница", "автосервис")[j])))
+```{r correlation-heatmaps, fig.width=12.2, fig.height=4.25, dpi=180, dev="png", dev.args=list(type="cairo"), out.width="94%", fig.cap="Рисунок 2. Матрицы корреляций Пирсона по отраслям", fig.alt="Две тепловые карты с коэффициентами корреляции Пирсона для розницы и автосервиса."}
+labels <- c("Текущий доход", "Доход t − 1", "Расстояние", "Численность", "Население")
+column_labels <- c("Текущий\nдоход", labels[-1])
+sectors <- c(retail = "Розница", auto = "Автосервис")
+palette <- colorRampPalette(c("#A24226", "#F0F4FA", "#17488F"))(101)
+
+par(mar = rep(0, 4), xaxs = "i", yaxs = "i")
+plot.new()
+plot.window(xlim = c(0, 18), ylim = c(0, 8.65))
+for (i in seq_along(sectors)) {
+  rows <- correlations[correlations$industry == names(sectors)[i], ]
+  values <- as.matrix(rows[rows$variable])
+  x <- 2.48 + 1.38 * (0:4) + 9.18 * (i - 1)
+  y <- 6:2
+  grid <- expand.grid(y = y, x = x)
+  fill <- palette[1 + round(50 * (values + 1))]
+  ink <- ifelse(abs(values) >= 0.62, "white", "#1D2737")
+
+  text(mean(x), 8.15, sectors[i], col = "#0F2D69", font = 2, cex = 1.3)
+  text(x, 7.07, column_labels, col = "#1D2737", cex = 0.95)
+  text(x[1] - 0.80, y, labels, adj = c(1, 0.5), col = "#1D2737", cex = 0.95)
+  rect(grid$x - 0.69, grid$y - 0.5, grid$x + 0.69, grid$y + 0.5,
+       col = fill, border = "white")
+  text(grid$x, grid$y, number(values, 2L), col = ink, font = 2, cex = 1.03)
 }
+
+legend_edges <- seq(6.7, 11.3, length.out = length(palette) + 1L)
+rect(head(legend_edges, -1), 0.58, tail(legend_edges, -1), 0.83, col = palette, border = NA)
+text(c(6.7, 9, 11.3), 0.24, c("−1", "0", "+1"), cex = 0.88, col = "#1D2737")
 ```
 
 ::: {.note}
@@ -254,7 +282,7 @@ for (j in seq_along(c("retail", "auto"))) {
 
 `r nav("geography")`
 
-```{r map, fig.cap="Рисунок 2. Доход на сотрудника по месту регистрации фирм, 2023 год", out.width="86%", fig.alt="Две карты Краснодарского края по отраслям. Площадь круга показывает доход на сотрудника фирмы в 2023 году."}
+```{r map, fig.cap="Рисунок 3. Доход на сотрудника по месту регистрации фирм, 2023 год", out.width="86%", fig.alt="Две карты Краснодарского края по отраслям. Площадь круга показывает доход на сотрудника фирмы в 2023 году."}
 knitr::include_graphics("../figures/submission/enterprise_map.png")
 ```
 
@@ -263,34 +291,6 @@ knitr::include_graphics("../figures/submission/enterprise_map.png")
 :::
 
 `r footer(geography_code, 'Граница края по <a href="https://gadm.org/">GADM</a>')`
-
-## Доход и расстояния до трёх городов {.graphic}
-
-`r nav("geography")`
-
-```{r city-distances, fig.cap="Рисунок 3. Текущий доход и прошлогоднее расстояние до Краснодара, Сочи и Новороссийска", out.width="90%", fig.alt="Три графика текущего логарифма дохода на сотрудника в зависимости от прошлогоднего расстояния до Краснодара, Сочи и Новороссийска. Отдельные линии медиан по двум отраслям."}
-knitr::include_graphics("../figures/submission/income_by_city_distance.png")
-```
-
-::: {.note}
-Каждая точка — пара соседних лет одной фирмы. Линии соединяют медианы в интервалах по 50 км с не менее чем пятью парами в отрасли. На всех графиках одна выборка.
-:::
-
-`r footer(geography_code, analysis_code)`
-
-## Доходы в зонах трёх центров {.graphic}
-
-`r nav("geography")`
-
-```{r zones, fig.cap="Рисунок 4. Текущий доход по зоне ближайшего города в прошлом году", out.width="90%", fig.alt="Распределения текущего дохода на сотрудника по трём зонам ближайшего города, отдельно для розницы и автосервиса."}
-knitr::include_graphics("../figures/submission/income_by_center_zone.png")
-```
-
-::: {.note}
-Зона — ближайший город к месту регистрации годом ранее. Линия — медиана, прямоугольник — от первого до третьего квартиля. n — число пар.
-:::
-
-`r footer(geography_code, analysis_code)`
 
 ## Прямые и дорожные расстояния
 
@@ -303,7 +303,7 @@ knitr::include_graphics("../figures/submission/income_by_center_zone.png")
 :::
 
 ::: {.note}
-Модель `r model_id("slice_road")` повторяет модель среза `r model_id("slice_2023")`, но использует расстояние по дорогам. Выводы по H1–H3 совпадают. Оценки и p‑значения приведены в разделе «Сравнение».
+В модели `r model_id("slice_road")` по дорогам измерены оба расстояния из модели `r model_id("slice_2023")`: до Краснодара и до ближайшего из трёх центров. В обеих моделях все три p‑значения выше 0,05.
 :::
 
 `r footer(prepare_code, road_code, analysis_code, '<a href="https://project-osrm.org/">OSRM</a>', '<a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>')`
@@ -328,7 +328,7 @@ latest <- subset(cleaning, year == 2023)
 show_table(data.frame(Этап = unname(steps),
   `2018–2023` = number(totals[names(steps)]),
   `2023` = number(latest$n[match(names(steps), latest$step)]), check.names = FALSE),
-  "Таблица 6. Число записей после каждого фильтра")
+  "Таблица 3. Число записей после каждого фильтра")
 ```
 
 ::: {.note}
@@ -349,11 +349,11 @@ show_table(data.frame(
                 "Пары соседних лет без выбросов по IQR"),
     Наблюдения = number(c(chosen$n, lag_sample$n, subset(lag_models, spec == "L2_iqr")$n)),
     Фирмы = number(c(chosen$firms, lag_sample$firms, NA))),
-    "Таблица 7. Переход от очищенного реестра к модельным выборкам")
+    "Таблица 4. Число наблюдений и фирм по выборкам")
 ```
 
 ::: {.note}
-Если за год есть несколько записей фирмы, оставляем запись с самой поздней датой в реестре. Пара — это одна фирма в двух соседних календарных годах с той же отраслью: расстояние и другие признаки берём за первый год, доход — за следующий. Исключение выбросов проверяет устойчивость результатов.
+Если за год есть несколько записей фирмы, оставляем самую позднюю. В пару объединяем соседние годы, в которых фирма работала в одной отрасли. Признаки берём за первый год, доход на сотрудника как зависимую переменную — за второй.
 :::
 
 `r footer(prepare_code, analysis_code, code_link("clean_iqr.R"))`
@@ -364,93 +364,95 @@ show_table(data.frame(
 
 $$
 \begin{aligned}
-y_{it} =\;& \alpha_m + \rho_m y_{i,t-1} + \beta_m D_{is}
-+ \gamma_m A_{is} + \delta_m D_{is} A_{is} \\
-&+ X_{is}^{\top}\theta_m + Z_{is}^{\top}\eta_m + \lambda_{m,t} + \mu_{m,i} + u_{it,m}
+y_{it} =\;& \alpha_m + \beta_m D_{is} + \delta_m D_{is} A_{is}
++ X_{is}^{\top}\theta_m + Z_{is}^{\top}\eta_m \\
+&+ W_{i,t-1}^{\top}\rho_m + \lambda_{m,t} + \mu_{m,i} + u_{it,m}
 \end{aligned}
 $$
 
 | Обозначение | Смысл |
 |:---|:---|
-| $m,\ s$ | Номер модели и год признаков. $s=t-1$ в `r model_id("L0")`–`r model_id("L3")`, $s=t$ в остальных моделях. |
-| $y_{it},\ D_{is}$ | Лог. дохода на сотрудника и $\ln(1+d_{is})$, где $d$ — км до Краснодара по прямой, по дорогам в модели `r model_id("slice_road")`. |
-| $A_{is},\ X_{is}$ | Индикатор автосервиса и контроли: логарифм численности, категория размера, $\ln(1+\text{население})$. |
-| $Z_{is},\ \lambda_{m,t},\ \mu_{m,i}$ | Индикаторы зон ближайшего центра, эффекты года и фирмы. |
+| $m,\ s$ | Модель и год признаков. $s=t-1$ в `r model_id("L0")`–`r model_id("L3")`, в остальных $s=t$. |
+| $y_{it},\ D_{is}$ | Лог. дохода на сотрудника и $\ln(1+d)$, где $d$ — км до Краснодара. |
+| $X_{is}$ | Автосервис ($A_{is}$), категория размера, подкоды ОКВЭД, лог. численности, его квадрат и взаимодействие с $A_{is}$. |
+| $Z_{is}$ | $\ln(1+\text{население})$ и квадрат, тип пункта, $\ln(1+\text{км до ближайшего центра})$, индикаторы зон. |
+| $W_{i,t-1}$ | Лог. дохода на сотрудника, его квадрат и взаимодействие с $A_{is}$, $\ln(1+\text{расходы на сотрудника в млн руб.})$. |
+| $\lambda_{m,t},\ \mu_{m,i}$ | Фиксированные эффекты года и фирмы. |
 
-: Таблица 8. Обозначения единой спецификации
+: Таблица 5. Обозначения в уравнении
 
 ::: {.note}
-Таблицы показывают, какие члены уравнения входят в каждую модель. Наклон в рознице — $\beta_m$, в автосервисе — $\beta_m+\delta_m$.
+Для каждой исходной модели выбран проверенный набор регрессоров с максимальным R² на той же выборке и с теми же фиксированными эффектами.
 :::
 
-`r footer(analysis_code, settlements, own = FALSE)`
+`r footer(analysis_code, selection_code, features_code, own = FALSE)`
 
-## Срез 2023 года {.model-table}
+## Срез 2023 года {.model-table .estimates}
 
 `r nav("slice")`
 
 ```{r slice-models}
-show_models("slice", "Таблица 9. МНК на срезе 2023 года")
+show_models("slice", "Таблица 6. МНК на срезе 2023 года")
 ```
 
 ::: {.note}
-Модель `r model_id("slice_simple")` сравнивает связь расстояния с доходом между отраслями. В модели `r model_id("slice_2023")` добавлены характеристики фирмы и населённого пункта; выборка та же. В скобках — стандартные ошибки. Звёздочки: `*` $p<0{,}05$, `**` $p<0{,}01$, `***` $p<0{,}001$.
+Модели `r model_id("slice_simple")` и `r model_id("slice_2023")` совпали. Подкоды ОКВЭД 45.20.1–45.20.3 и 47.11.1–47.11.3. В скобках — стандартные ошибки. Значимость `*` $p<0{,}05$, `**` $p<0{,}01$, `***` $p<0{,}001$.
 :::
 
-`r footer(analysis_code, settlements)`
+`r footer(analysis_code, coefficients_link)`
 
-## Панель 2018–2023 годов {#panel .model-table}
+## Панель 2018–2023 годов {#panel .model-table .estimates}
 
 `r nav("panel")`
 
 ```{r panel-models}
-show_models("panel", "Таблица 10. Панельные модели с расстоянием до Краснодара")
+show_models("panel", "Таблица 7. Панельные модели с расстоянием до Краснодара")
 ```
 
 ::: {.note}
-Модель `r model_id("pooled_geo")` применяет спецификацию `r model_id("slice_2023")` к фирмам за несколько лет. Модель `r model_id("main")` также учитывает общие изменения по годам. Связь с расстоянием здесь оценивается по различиям между фирмами. В скобках — стандартные ошибки.
+К спецификации среза модель `r model_id("main")` добавляет эффекты года.
 :::
 
 `r footer(analysis_code, settlements, '<a href="https://www.irp.wisc.edu/newsevents/workshops/appliedmicroeconometrics/participants/slides/Slides_3.pdf">Wooldridge, Linear Panel Data Models</a>')`
 
-## Что объясняют эффекты фирмы {.model-table}
+## Панель с фиксированными эффектами фирмы {.model-table .estimates}
 
 `r nav("panel")`
 
 ```{r panel-fe-models}
-show_models("panel_fe", "Таблица 11. Панельные модели с эффектами года и фирмы")
+show_models("panel_fe", "Таблица 8. Панельные модели с эффектами года и фирмы")
 ```
 
 ::: {.note}
-Модели сравнивают, насколько хорошо численность и категория размера объясняют различия внутри одной панели. Within R² показывает долю изменений показателя внутри фирмы, объяснённую регрессорами после учёта постоянных характеристик фирмы. В скобках — стандартные ошибки.
+Within R² измеряет вклад регрессоров после учёта фиксированных эффектов. Эффекты фирмы поглощают индикатор отрасли и пять подкодов ОКВЭД. Из подкодов отдельно оценивается 47.11.3.
 :::
 
-`r footer(analysis_code)`
+`r footer(analysis_code, coefficients_link)`
 
-## Прошлогодние признаки и лаг дохода {#lag .model-table}
+## Прошлогодние признаки и лаги {#lag .model-table .estimates}
 
 `r nav("lag")`
 
 ```{r lag-models}
-show_models("lag", "Таблица 12. МНК на парах соседних лет")
+show_models("lag", "Таблица 9. МНК на парах соседних лет")
 ```
 
 ::: {.note}
-Все модели оценены на одних и тех же **`r number(lag_sample$n)` парах соседних лет**. В скобках — стандартные ошибки. Значимость: `*` $p<0{,}05$, `**` $p<0{,}01$, `***` $p<0{,}001$.
+Лаг расходов входит во все модели, лаг дохода — в `r model_id("L1")`–`r model_id("L3")`.
 :::
 
-`r footer(analysis_code, settlements)`
+`r footer(analysis_code, coefficients_link)`
 
-## Модель за 2023 год с расстоянием по дорогам {#results .model-table}
+## Модель за 2023 год с расстоянием по дорогам {#results .model-table .estimates}
 
 `r nav("results")`
 
 ```{r road-model}
-show_models("road", "Таблица 13. МНК на срезе с дорожным расстоянием до Краснодара")
+show_models("road", "Таблица 10. МНК на срезе с дорожным расстоянием до Краснодара")
 ```
 
 ::: {.note}
-Использованы те же фирмы и контроли, что в `r model_id("slice_2023")`; изменён только способ измерения расстояния. В скобках — стандартные ошибки. Звёздочки: `*` $p<0{,}05$, `**` $p<0{,}01$, `***` $p<0{,}001$.
+Те же регрессоры, что в `r model_id("slice_2023")`. Оба расстояния измерены по дорогам.
 :::
 
 `r footer(road_code, analysis_code)`
@@ -460,39 +462,39 @@ show_models("road", "Таблица 13. МНК на срезе с дорожны
 `r nav("results")`
 
 ```{r comparison}
-model_labels <- c("Срез", "Срез с контролями", "Панель", "Панель с эффектами года",
+model_labels <- c("Срез", "Срез, совпадает с (1)", "Панель", "Панель с эффектами года",
   "Характеристики фирмы", "Характеристики и эффекты года", "Эффекты фирмы",
-  "Эффекты фирмы и года", "Прошлогодние признаки", "Лаг дохода",
-  "Лаг дохода и география", "Лаг дохода, география и зоны", "Срез с расстоянием по дорогам")
+  "Эффекты фирмы и года", "География и лаг расходов", "Лаги дохода и расходов",
+  "Лаги и география", "Лаги, география и зоны", "Срез с расстояниями по дорогам")
 show_table(comparison(model_stats$spec, paste(model_id(model_stats$spec), model_labels), TRUE),
-           "Таблица 14. R² и p-значения тестов гипотез H1–H3 по моделям")
+           "Таблица 11. R² и p-значения тестов H1–H3")
 ```
 
 ::: {.note}
-H1 проверяет $\beta_m$, H2 — $\beta_m+\delta_m$, H3 — $\delta_m$. Прочерк означает, что модель не включает расстояние. R² сопоставимы для моделей на одной выборке. В моделях `r model_id("firm_fe")`–`r model_id("two_way_fe")` общий R² также учитывает эффекты фирмы. Здесь $n$ — число наблюдений.
+$n$ — число наблюдений, H1–H3 — p-значения тестов отраслевых наклонов и их разности.
 :::
 
 `r footer(analysis_code, road_code)`
 
-## Оценки до и после учёта лага дохода
+## Связь с расстоянием в моделях (9) и (11)
 
 `r nav("results")`
 
 ::: {.columns}
 ::: {.column width="61%"}
-```{r lag-distance, fig.cap="Рисунок 5. Отраслевые оценки до и после добавления лага дохода", out.width="100%", fig.alt="Оценки изменения дохода при удвоении одного плюс расстояние до Краснодара, до и после добавления лага дохода. 95%-е интервалы по двум отраслям."}
+```{r lag-distance, fig.cap="Рисунок 4. Отраслевые оценки в моделях с лагом расходов и с двумя лагами", out.width="100%", fig.alt="Оценки изменения дохода при удвоении одного плюс расстояние до Краснодара в моделях (9) и (11). 95%-е интервалы по двум отраслям."}
 knitr::include_graphics("../figures/submission/lag_distance.png")
 ```
 :::
 ::: {.column width="35%"}
-На тех же парах добавление лага повышает R² с **`r number(model_row("L0")$r2, 3)`** в `r model_id("L0")` до **`r number(model_row("L2")$r2, 3)`** в `r model_id("L2")`.
+На тех же парах R² составляет **`r number(model_row("L0")$r2, 3)`** в `r model_id("L0")` и **`r number(model_row("L2")$r2, 3)`** в `r model_id("L2")`. Вторая модель добавляет лаг дохода и расширяет набор контролей фирмы.
 
 В `r model_id("L2")` при удвоении «расстояния + 1 км» (то есть $1+d$) оценка составляет **`r number(doubling_pct[1], 1, TRUE)`%** в рознице и **`r number(doubling_pct[2], 1, TRUE)`%** в автосервисе.
 :::
 :::
 
 ::: {.note}
-Точки показывают изменение условного геометрического среднего дохода $100(2^b-1)$, отрезки — 95%-е доверительные интервалы. Оба интервала в модели `r model_id("L2")` включают ноль.
+Точки — изменение условного геометрического среднего дохода $100(2^b-1)$. Оба 95%-х интервала в `r model_id("L2")` включают ноль.
 :::
 
 `r footer(analysis_code, settlements)`
@@ -507,12 +509,8 @@ show_table(data.frame(
   Оценка = number(main_tests$estimate, 4), `Ст. ошибка` = number(main_tests$se, 4),
   `95% ДИ` = interval(main_tests$conf_low, main_tests$conf_high),
   `p-значение` = p_text(main_tests$p_value), check.names = FALSE),
-  "Таблица 15. Оценки, интервалы и тесты в основной модели")
+  "Таблица 12. Оценки, интервалы и тесты в основной модели")
 ```
-
-::: {.finding}
-На уровне 5% не обнаружили ни связи расстояния с доходом в каждой отрасли, ни различия между отраслями.
-:::
 
 ::: {.note}
 Разница для H3 рассчитана как наклон автосервиса минус наклон розницы. При тесте H2 учтена ковариация оценок наклона и взаимодействия. Использовано $t$-распределение с числом остаточных степеней свободы.
@@ -525,22 +523,23 @@ show_table(data.frame(
 `r nav("results")`
 
 ```{r robustness}
-labels <- c(L0 = paste(model_id("L0"), "без лага дохода"),
+labels <- c(L0 = paste(model_id("L0"), "с лагом расходов"),
             L2 = paste(model_id("L2"), "основная"),
             L3 = paste(model_id("L3"), "с зонами ближайших городов"),
             L2_iqr = paste(model_id("L2"), "без выбросов по IQR"))
 out <- data.frame(Спецификация = unname(labels))
+out[["Within R²"]] <- number(lag_models$within_r2[match(names(labels), lag_models$spec)], 4)
 sectors <- c(retail = "H1 · Розница", auto = "H2 · Автосервис", difference = "H3 · Разница")
 for (id in names(sectors)) {
   rows <- subset(lag_tests, sector == id)
   rows <- rows[match(names(labels), rows$sample), ]
   out[[sectors[[id]]]] <- paste0(number(rows$estimate, 3), " (", p_text(rows$p_value), ")")
 }
-show_table(out, "Таблица 16. Оценки наклонов при изменении спецификации и выборки")
+show_table(out, "Таблица 13. Оценки наклонов при изменении спецификации и выборки")
 ```
 
 ::: {.note}
-В скобках — $p$-значения. В модели `r model_id("L0")` все три p‑значения меньше 0,05, а в модели `r model_id("L2")` — больше. Варианты с зонами ближайших городов и без выбросов дают тот же вывод. Выбросы исключены по правилу 1,5 IQR внутри года и отрасли; в последнем варианте осталось `r number(subset(lag_models, spec == "L2_iqr")$n)` пар.
+В скобках — $p$-значения. В `r model_id("L0")` на уровне 5% значимы наклон в рознице и разница наклонов. В `r model_id("L2")` и её вариантах все три $p>0{,}05$. Фильтр 1,5 IQR внутри года и отрасли оставляет `r number(subset(lag_models, spec == "L2_iqr")$n)` пар.
 :::
 
 `r footer(analysis_code, settlements)`
@@ -551,12 +550,12 @@ show_table(out, "Таблица 16. Оценки наклонов при изм�
 
 ::: {.columns}
 ::: {.column width="61%"}
-```{r forecast-plot, fig.cap="Рисунок 6. Ошибка прогнозов на 2023 год", out.width="100%", fig.alt="RMSE прогнозных версий четырёх моделей с прошлогодними признаками и простого прогноза по доходу 2022 года."}
+```{r forecast-plot, fig.cap="Рисунок 5. Ошибка прогнозов на 2023 год", out.width="100%", fig.alt="RMSE прогнозных версий четырёх моделей с прошлогодними признаками и простого прогноза по доходу 2022 года."}
 knitr::include_graphics("../figures/submission/lag_forecast.png")
 ```
 :::
 ::: {.column width="35%"}
-Базовый прогноз принимает доход 2022 года за прогноз на 2023 год без изменений; это самый точный из сравниваемых прогнозов.
+Наименьшая ошибка у модели `r model_id(forecast_best_spec)` с лагами дохода и расходов. Её прогнозный R² — **`r number(forecast_best$r2, 3)`**.
 
 Прогнозный R²: **`r number(persistence$r2, 3)`** у базового прогноза и **`r number(subset(forecast_main, spec == "lag_geography")$r2, 3)`** у модели `r model_id("L2")`.
 :::
@@ -572,18 +571,14 @@ knitr::include_graphics("../figures/submission/lag_forecast.png")
 
 `r nav("conclusion")`
 
-**H1 · Розница.** Наклон оценён как положительный, но 95%-й интервал включает ноль <span class="nowrap">(p = `r p_text(main_tests$p_value[1])`)</span>.
-
-**H2 · Автосервис.** В модели `r model_id("L2")` наклон отрицательный; 95%-й интервал включает ноль <span class="nowrap">(p = `r p_text(main_tests$p_value[2])`)</span>.
-
-**H3 · Разница (автосервис минус розница).** Статистически значимого различия не выявлено <span class="nowrap">(p = `r p_text(main_tests$p_value[3])`)</span>.
-
 ::: {.finding}
-В основной модели на уровне 5% не обнаружили ни связи расстояния с доходом в каждой отрасли, ни различия между отраслями. После учёта прошлогоднего дохода оценки меняются; одновременно возрастает R².
+В модели `r model_id("L2")` связь дохода на сотрудника с расстоянием до Краснодара статистически незначима и в рознице (p = `r p_text(main_tests$p_value[1])`), и в автосервисе (p = `r p_text(main_tests$p_value[2])`). Разница между отраслями тоже незначима (p = `r p_text(main_tests$p_value[3])`).
 :::
 
+Общий R² модели — **`r number(model_row("L2")$r2, 3)`**, within R² — **`r number(model_row("L2")$within_r2, 3)`**.
+
 ::: {.note}
-Оценки характеризуют связь с местом регистрации. Данные не позволяют установить причинный эффект. Применённые тесты МНК опираются на предпосылки о дисперсии и независимости ошибок.
+Расстояние измеряем от места регистрации фирмы. p-значения и интервалы зависят от выбранного набора регрессоров и рассчитаны в предположении независимых ошибок с одинаковой дисперсией.
 :::
 
 `r footer(analysis_code, settlements)`
@@ -626,7 +621,7 @@ knitr::include_graphics("../figures/submission/lag_forecast.png")
 
 `r nav("appendix")`
 
-```{r displayed-geography, ref.label='geography-models', echo=TRUE, eval=FALSE}
+```{r displayed-geography, ref.label=c('firm-formula', 'geography-formulas'), echo=TRUE, eval=FALSE}
 ```
 
 ```{r displayed-panel, ref.label='panel-code', echo=TRUE, eval=FALSE}

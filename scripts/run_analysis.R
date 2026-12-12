@@ -1,6 +1,7 @@
 # Итоговые расчёты для презентации. Запуск из корня: Rscript scripts/run_analysis.R
 source("scripts/clean_iqr.R")
 source("scripts/plot_submission_geography.R")
+source("scripts/regressor_features.R")
 
 # ---- outcome-code ----
 panel <- readRDS("data/krasnodar_panel_clean.rds")
@@ -8,9 +9,10 @@ panel$rev_per_worker <- panel$revenue / panel$employees_count
 panel$log_rpw <- log(panel$rev_per_worker)
 # ---- validate-input ----
 panel <- panel[order(panel$tin, panel$year), ]
-panel$log_population <- log1p(panel$settl_population)
+panel <- add_regressor_features(panel)
 required <- c("tin", "year", "log_rpw", "log_emp", "small", "auto",
-              "ln_dist_krasnodar", "log_population", "settlement_id")
+              "ln_dist_krasnodar", "ln_dist_nearest", "log_population", "urban",
+              "ln_cost_per_worker", okved_terms, "settlement_id")
 stopifnot(!anyDuplicated(panel[c("tin", "year")]),
           all(complete.cases(panel[required])),
           all(is.finite(as.matrix(panel[setdiff(required, c("tin", "settlement_id"))]))),
@@ -31,9 +33,18 @@ r_squared <- function(actual, predicted) {
   1 - sum((actual - predicted)^2) / sum((actual - mean(actual))^2)
 }
 
+year_fe_sse <- function(y, year) {
+  sum((y - ave(y, year))^2)
+}
+
+# ---- firm-formula ----
+firm_controls <- c("log_emp * auto", "small", "I(log_emp^2)", okved_terms)
+firm_formula <- reformulate(firm_controls, "log_rpw")
+
+# ---- panel-design ----
 fit_panel <- function(data) {
   y <- data$log_rpw
-  X <- model.matrix(~ log_emp + small, data)
+  X <- model.matrix(firm_formula, model.frame(firm_formula, data, na.action = na.fail))
   years <- model.matrix(~ factor(year), data)[, -1L, drop = FALSE]
   within <- demean(cbind(y, X[, -1L, drop = FALSE], years), data$tin)
   y_within <- within[, 1L]
@@ -49,25 +60,29 @@ fit_panel <- function(data) {
 # ---- panel-fit-stats ----
   sse <- vapply(fits, function(fit) sum(fit$residuals^2), numeric(1L))
   # Для within R² базой служит модель только с теми же фиксированными эффектами.
-  fe_sse <- c(sum(y_within^2), sum(lm.fit(years_within, y_within)$residuals^2))
-  stopifnot(all(vapply(fits, function(fit) fit$rank == length(fit$coefficients), logical(1L))),
-            all(sse[["pooled"]] + 1e-8 >= sse[c("year_fe", "firm_fe")]),
+  fe_sse <- c(year_fe = year_fe_sse(y, data$year),
+              firm_fe = sum(y_within^2),
+              two_way_fe = sum(lm.fit(years_within, y_within)$residuals^2))
+  stopifnot(all(sse[["pooled"]] + 1e-8 >= sse[c("year_fe", "firm_fe")]),
             all(sse[c("year_fe", "firm_fe")] + 1e-8 >= sse[["two_way_fe"]]))
 # ---- r2-code ----
   overall_r2 <- 1 - unname(sse) / sum((y - mean(y))^2)
-  within_r2 <- 1 - unname(sse[3:4]) / fe_sse
+  within_r2 <- 1 - unname(sse[names(fe_sse)]) / unname(fe_sse)
 # ---- panel-summary ----
   stats <- data.frame(spec = names(fits), n = nrow(data), firms = length(unique(data$tin)),
-                      r2 = overall_r2, within_r2 = c(NA_real_, NA_real_, within_r2))
+                      r2 = overall_r2, within_r2 = c(NA_real_, within_r2))
   coefficients <- Map(function(fit, spec) {
     # Within-преобразование поглощает по одной степени свободы на фирму.
     absorbed <- if (spec %in% c("firm_fe", "two_way_fe")) length(unique(data$tin)) else 0L
     df <- nrow(data) - fit$rank - absorbed
-    se <- sqrt(diag(chol2inv(qr.R(fit$qr))) * sum(fit$residuals^2) / df)
-    se <- se[order(fit$qr$pivot)]
-    data.frame(spec = spec, term = names(fit$coefficients),
-               estimate = unname(fit$coefficients), se = se,
-               p_value = 2 * pt(abs(fit$coefficients / se), df, lower.tail = FALSE))
+    # Постоянные внутри фирмы признаки поглощаются её фиксированным эффектом.
+    rank_index <- seq_len(fit$rank)
+    estimated <- fit$coefficients[fit$qr$pivot[rank_index]]
+    r <- qr.R(fit$qr)[rank_index, rank_index, drop = FALSE]
+    se <- sqrt(diag(chol2inv(r)) * sum(fit$residuals^2) / df)
+    data.frame(spec = spec, term = names(estimated),
+               estimate = unname(estimated), se = se,
+               p_value = 2 * pt(abs(estimated / se), df, lower.tail = FALSE))
   }, fits, names(fits))
   list(stats = stats, coefficients = do.call(rbind, coefficients))
 }
@@ -81,8 +96,9 @@ describe <- function(data) {
 }
 
 # ---- geography-formulas ----
-distance_simple <- log_rpw ~ ln_dist_krasnodar * auto
-distance_formula <- update(distance_simple, . ~ . + log_emp + small + log_population)
+distance_formula <- reformulate(c("ln_dist_krasnodar * auto", firm_controls,
+                                  "log_population", "I(log_population^2)",
+                                  "ln_dist_nearest", "urban"), "log_rpw")
 distance_year <- update(distance_formula, . ~ . + factor(year))
 
 # ---- geography-inference ----
@@ -95,13 +111,17 @@ distance_fit <- function(fit, label) {
   covariance <- vcov(fit)
   critical <- qt(.975, df)
   se_coef <- sqrt(diag(covariance))
+  fit_data <- model.frame(fit)
+  year <- fit_data[["factor(year)"]]
+  within_r2 <- if (is.null(year)) NA_real_ else
+    1 - sum(residuals(fit)^2) / year_fe_sse(model.response(fit_data), year)
   result <- list(
     coefficients = data.frame(spec = label, term = terms,
                               estimate = unname(coefficients), se = se_coef,
                               p_value = 2 * pt(abs(coefficients / se_coef), df, lower.tail = FALSE),
                               conf_low = coefficients - critical * se_coef,
                               conf_high = coefficients + critical * se_coef),
-    stats = data.frame(spec = label, n = n, r2 = summary(fit)$r.squared)
+    stats = data.frame(spec = label, n = n, r2 = summary(fit)$r.squared, within_r2 = within_r2)
   )
   if (!"ln_dist_krasnodar" %in% terms) return(result)
 
@@ -140,11 +160,15 @@ lag_pairs <- function(data) {
   out
 }
 # ---- lag-formulas-code ----
+lag_controls <- c("lag_log_rpw * auto", "I(lag_log_rpw^2)", "ln_cost_per_worker")
+lag_geo <- c("ln_dist_krasnodar * auto", firm_controls, "log_population",
+             lag_controls, "factor(year)")
 lag_formulas <- list(
-  L0 = distance_year,
-  L1 = log_rpw ~ lag_log_rpw + auto + factor(year) + log_emp + small,
-  L2 = update(distance_year, . ~ . + lag_log_rpw),
-  L3 = update(distance_year, . ~ . + lag_log_rpw + nearest_center)
+  L0 = log_rpw ~ ln_dist_krasnodar * auto + log_emp + small + log_population +
+    ln_cost_per_worker + factor(year),
+  L1 = reformulate(c(firm_controls, lag_controls, "factor(year)"), "log_rpw"),
+  L2 = reformulate(lag_geo, "log_rpw"),
+  L3 = reformulate(c(lag_geo, "nearest_center"), "log_rpw")
 )
 
 # ---- forecast-code ----
@@ -215,13 +239,12 @@ panel_fit <- fit_panel(main)
 models <- panel_fit$stats
 sensitivity <- fit_panel(filtered)$stats
 # ---- geography-models ----
-m1 <- lm(distance_simple, data = slice, na.action = na.fail)
 m2 <- lm(distance_formula, data = slice, na.action = na.fail)
 m3 <- lm(distance_formula, data = main, na.action = na.fail)
 m4 <- lm(distance_year, data = main, na.action = na.fail)
 # ---- geography-results ----
 geography <- list(
-  distance_fit(m1, "slice_simple"),
+  distance_fit(m2, "slice_simple"),
   distance_fit(m2, "slice_2023"),
   distance_fit(m3, "pooled_geo"),
   distance_fit(m4, "main"),
@@ -278,12 +301,8 @@ cross_section <- data.frame(spec = "geography", n = nrow(slice), firms = length(
                             r2 = geo_models$r2[geo_models$spec == "slice_2023"], within_r2 = NA_real_)
 # ---- road-check ----
 road <- read.csv("data/road_distances.csv")
-stopifnot(!anyDuplicated(road$settlement_id))
-road_slice <- slice
-road_km <- road$road_krasnodar[
-  match(slice$settlement_id, road$settlement_id)]
-stopifnot(all(is.finite(road_km)), all(road_km >= 0))
-road_slice$ln_dist_krasnodar <- log1p(road_km)
+road_slice <- add_road_regressors(slice, road)
+road_km <- road$road_krasnodar[match(slice$settlement_id, road$settlement_id)]
 road_fit <- distance_fit(
   lm(distance_formula, road_slice, na.action = na.fail), "slice_road"
 )
@@ -300,10 +319,9 @@ model_index <- data.frame(
   stage = rep(c("slice", "panel", "panel_fe", "lag", "road"), c(2L, 2L, 4L, 4L, 1L)),
   forecast_spec = c(rep(NA_character_, 8L), "geography", "lag", "lag_geography", "lag_zones", NA)
 )
-panel_stats <- models[c("spec", "n", "r2")]
+panel_stats <- models[c("spec", "n", "r2", "within_r2")]
 model_stats <- merge(model_index, rbind(geo_models, panel_stats, lag_models, road_fit$stats), by = "spec")
 model_stats <- model_stats[order(model_stats$model), ]
-model_stats$within_r2 <- models$within_r2[match(model_stats$spec, models$spec)]
 model_stats$firm_fe <- model_stats$spec %in% c("firm_fe", "two_way_fe")
 model_coefficients <- merge(
   model_index[c("model", "spec")],
@@ -311,6 +329,8 @@ model_coefficients <- merge(
         road_fit$coefficients[names(geo_coefficients)]),
   by = "spec"
 )
+model_coefficients$term[model_coefficients$term == "auto:log_emp"] <- "log_emp:auto"
+model_coefficients$term[model_coefficients$term == "auto:lag_log_rpw"] <- "lag_log_rpw:auto"
 stopifnot(identical(model_stats$model, model_index$model),
           setequal(model_coefficients$model, model_index$model),
           !anyDuplicated(model_coefficients[c("model", "term")]))
@@ -366,7 +386,7 @@ arrows(effect$conf_low, positions, effect$conf_high, positions,
        code = 3, angle = 90, length = .055, lwd = 2, col = colors)
 points(effect$estimate, positions, pch = symbols, cex = 1.15, col = colors)
 legend("topright", legend = paste0("(", model_stats$model[match(c("L0", "L2"), model_stats$spec)],
-                                  ") ", c("Без лага дохода", "С лагом дохода")),
+                                  ") ", c("С лагом расходов", "С лагами дохода и расходов")),
        col = c("#637896", "#163D7E"), pch = c(1, 19), bty = "n")
 invisible(dev.off())
 
@@ -375,10 +395,12 @@ png("figures/submission/lag_forecast.png", width = 8, height = 4.15, units = "in
 rows <- subset(forecast, training != "iqr")
 ids <- model_stats$model[match(rows$spec, model_stats$forecast_spec)]
 labels <- ifelse(is.na(ids), "Доход 2022 года", paste0("Модель (", ids, ")"))
+colors <- rep("#91ADCE", nrow(rows))
+colors[which.min(rows$rmse)] <- "#163D7E"
 par(mar = c(4, 10.1, .7, .8), mgp = c(2.6, .75, 0))
 positions <- barplot(rev(rows$rmse), horiz = TRUE, names.arg = rev(labels), las = 1,
                      xlim = c(0, max(rows$rmse) * 1.18), border = NA,
-                     col = c("#163D7E", rep("#91ADCE", 4L)), xlab = "RMSE, лог. ед.")
+                     col = rev(colors), xlab = "RMSE, лог. ед.")
 text(rev(rows$rmse), positions, formatC(rev(rows$rmse), digits = 3, format = "f", decimal.mark = ","),
      pos = 4)
 invisible(dev.off())
